@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14123a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>ウィキラジオ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#14123a;--bg2:#1f1c52;--ink:#f4f1ff;--dim:#b3acd9;--acc:#ff8a3d;--line:#36317a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:640px;margin:0 auto;padding:16px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+h1{font-size:28px;line-height:1.05;margin:8px 0;font-weight:900}
+h1 span{color:var(--acc)}
+button{font:inherit;color:inherit;background:var(--bg2);border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.genres{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.genres button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#1a0f05;font-weight:700}
+.stage{background:var(--bg2);border-radius:20px;padding:16px;margin-top:8px}
+.cover{aspect-ratio:16/10;border-radius:14px;background:radial-gradient(circle at 50% 50%,#2c2774,#14123a);display:grid;place-items:center;overflow:hidden;position:relative}
+.cover img{width:100%;height:100%;object-fit:cover}
+.wave{display:flex;gap:6px;align-items:center;height:60px}
+.wave i{width:8px;background:var(--acc);border-radius:4px;height:12px}
+.playing .wave i{animation:w 1s ease-in-out infinite}
+.wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}.wave i:nth-child(5){animation-delay:.6s}
+@keyframes w{50%{height:56px}}
+@media(prefers-reduced-motion:reduce){.playing .wave i{animation:none;height:40px}}
+.tag{font-size:13px;color:var(--acc);font-weight:700;margin-top:12px}
+h2{font-size:24px;line-height:1.2;margin:4px 0 8px}
+h2 a{color:inherit;text-decoration:none}
+.now{color:var(--dim);font-size:16px;min-height:5em;max-height:9em;overflow:auto}
+.bar{height:6px;background:var(--line);border-radius:3px;margin:12px 0;overflow:hidden}
+.bar div{height:100%;width:0;background:var(--acc);transition:width .3s}
+.ctrl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.ctrl .play{background:var(--acc);color:#1a0f05;border:0;font-weight:900;font-size:18px}
+.ctrl button{font-size:15px;padding:0 6px}
+details{margin-top:16px;background:var(--bg2);border-radius:16px;padding:4px 16px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:700}
+label{display:block;margin:10px 0}
+select,input[type=text]{font:inherit;font-size:16px;width:100%;min-height:44px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:0 10px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;gap:8px}.row input{flex:1}
+ol{padding-left:1.4em;margin:8px 0 12px}ol a{color:var(--ink)}
+.msg{color:var(--acc);font-size:14px;min-height:1.4em}
+.small{font-size:13px;color:var(--dim)}
+</style>
+</head>
+<body>
+<main>
+  <header><h1>ウィキ<span>ラジオ</span></h1><span class="small" id="status">待機中</span></header>
+  <div class="small">聴きたいジャンルを選んでください（複数可）</div>
+  <div class="genres" id="genres"></div>
+
+  <section class="stage" id="stage">
+    <div class="cover" id="cover"><div class="wave"><i></i><i></i><i></i><i></i><i></i></div></div>
+    <div class="tag" id="tag">ジャンルを選んで再生</div>
+    <h2 id="title"><a target="_blank" rel="noopener">ランダムな記事をラジオのように</a></h2>
+    <div class="now" id="now">▶ を押すと、選んだジャンルの記事を Wikipedia から選んで読み上げます。読み終わると次の記事へ進みます。</div>
+    <div class="bar"><div id="prog"></div></div>
+    <div class="ctrl">
+      <button id="prev" aria-label="前の文へ">◀◀ 文</button>
+      <button id="play" class="play" aria-label="再生">▶ 再生</button>
+      <button id="fwd" aria-label="次の文へ">文 ▶▶</button>
+      <button id="next" aria-label="次の記事へ">次の記事</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <details>
+    <summary>設定</summary>
+    <label>読み上げる長さ
+      <select id="len">
+        <option value="intro">概要だけ（約1〜2分）</option>
+        <option value="mid" selected>ほどほど（約5分）</option>
+        <option value="full">記事全文</option>
+      </select></label>
+    <label>話す速さ <span id="rateV"></span><input type="range" id="rate" min="0.6" max="2" step="0.1" value="1.1"></label>
+    <label>声<select id="voice"></select></label>
+    <label>ジャンルを追加（Wikipedia のカテゴリ名）
+      <span class="row"><input type="text" id="custom" placeholder="例: 鉄道、恐竜、日本の城"><button id="add">追加</button></span></label>
+    <p class="small">再生中は画面がつけっぱなしになります（画面を消すと止まるブラウザが多いため）。</p>
+  </details>
+
+  <details>
+    <summary>再生した記事</summary>
+    <ol id="hist"></ol>
+  </details>
+  <p class="small">記事本文: Wikipedia（CC BY-SA 4.0）。読み上げは端末の音声合成を使います。</p>
+</main>
+
+<script>
+{
+const API='https://ja.wikipedia.org/w/api.php';
+const BASE_GENRES=[['歴史','歴史'],['科学','科学'],['宇宙','天文学'],['生き物','生物'],['地理','地理学'],['音楽','音楽'],['映画','映画'],['美術','美術'],['文学','文学'],['哲学','哲学'],['スポーツ','スポーツ'],['食','食文化'],['技術','技術'],['神話','神話'],['おまかせ','*']];
+const SKIP=/^(脚注|注釈|出典|参考文献|関連項目|外部リンク|関連書籍|参考資料|関連文献|注|補注|文献|外部サイト|画像|ギャラリー)/;
+const LIMIT={intro:0,mid:2500,full:20000};
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{const v=localStorage.getItem('wr_'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('wr_'+k,JSON.stringify(v))}catch{}}};
+
+let custom=store.get('custom',[]);
+let picked=new Set(store.get('picked',['歴史','科学']));
+let hist=store.get('hist',[]);
+let cur=null,nextP=null,idx=0,playing=false,token=0,wake=null;
+
+// ---------- UI ----------
+function genres(){return [...BASE_GENRES,...custom.map(c=>[c,c])]}
+function drawGenres(){
+  $('genres').innerHTML=genres().map(([n])=>`<button aria-pressed="${picked.has(n)}" data-g="${esc(n)}">${esc(n)}</button>`).join('');
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function drawHist(){
+  $('hist').innerHTML=hist.slice(0,50).map(h=>`<li><a href="${esc(h.url)}" target="_blank" rel="noopener">${esc(h.title)}</a> <span class="small">${esc(h.genre)}</span></li>`).join('')||'<li class="small">まだありません</li>';
+}
+function status(t){$('status').textContent=t}
+function msg(t){$('msg').textContent=t||''}
+
+$('genres').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  const g=b.dataset.g;
+  picked.has(g)?picked.delete(g):picked.add(g);
+  store.set('picked',[...picked]);drawGenres();nextP=null;
+});
+$('add').addEventListener('click',()=>{
+  const v=$('custom').value.trim().replace(/^(Category:|カテゴリ:)/i,'');
+  if(!v)return;
+  if(!genres().some(([n])=>n===v)){custom.push(v);store.set('custom',custom)}
+  picked.add(v);store.set('picked',[...picked]);$('custom').value='';drawGenres();nextP=null;
+});
+$('genres').addEventListener('contextmenu',e=>{ // 長押しで追加ジャンル削除
+  const b=e.target.closest('button');if(!b||!custom.includes(b.dataset.g))return;
+  e.preventDefault();custom=custom.filter(c=>c!==b.dataset.g);picked.delete(b.dataset.g);
+  store.set('custom',custom);store.set('picked',[...picked]);drawGenres();
+});
+
+const rate=$('rate');rate.value=store.get('rate',1.1);
+const showRate=()=>$('rateV').textContent='×'+Number(rate.value).toFixed(1);showRate();
+rate.addEventListener('input',()=>{store.set('rate',rate.value);showRate()});
+$('len').value=store.get('len','mid');
+$('len').addEventListener('change',()=>{store.set('len',$('len').value);nextP=null});
+
+function loadVoices(){
+  const vs=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang));
+  const saved=store.get('voice','');
+  $('voice').innerHTML=vs.length?vs.map(v=>`<option value="${esc(v.voiceURI)}"${v.voiceURI===saved?' selected':''}>${esc(v.name)}</option>`).join(''):'<option value="">端末の標準の声</option>';
+}
+if('speechSynthesis' in window){loadVoices();speechSynthesis.addEventListener?.('voiceschanged',loadVoices)}
+$('voice').addEventListener('change',()=>store.set('voice',$('voice').value));
+
+// ---------- Wikipedia ----------
+async function api(params){
+  const u=new URL(API);
+  Object.entries({format:'json',formatversion:2,origin:'*',...params}).forEach(([k,v])=>u.searchParams.set(k,v));
+  const r=await fetch(u);if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.json();
+}
+const rnd=a=>a[Math.floor(Math.random()*a.length)];
+const okTitle=t=>!/一覧|の年表|曖昧さ回避|^\d+年$|^\d+月\d+日$/.test(t);
+
+async function randomTitle(cat){
+  if(cat==='*'){
+    const j=await api({action:'query',list:'random',rnnamespace:0,rnlimit:10});
+    return rnd(j.query.random.map(p=>p.title).filter(okTitle));
+  }
+  try{ // サブカテゴリも含めてランダム検索
+    const j=await api({action:'query',list:'search',srsearch:`deepcat:"${cat}"`,srsort:'random',srlimit:10,srnamespace:0,srprop:''});
+    const ts=(j.query?.search||[]).map(s=>s.title).filter(okTitle);
+    if(ts.length)return rnd(ts);
+  }catch{}
+  return walk(cat,0); // 予備: カテゴリをランダムにたどる
+}
+async function walk(cat,depth){
+  const j=await api({action:'query',list:'categorymembers',cmtitle:'Category:'+cat,cmnamespace:'0|14',cmlimit:500,cmtype:'page|subcat'});
+  const m=j.query?.categorymembers||[];
+  const pages=m.filter(x=>x.ns===0&&okTitle(x.title)),subs=m.filter(x=>x.ns===14);
+  if(subs.length&&depth<5&&(!pages.length||Math.random()<subs.length/(subs.length+pages.length*.3)))
+    return walk(rnd(subs).title.replace(/^Category:/,''),depth+1).catch(()=>pages.length?rnd(pages).title:null);
+  return pages.length?rnd(pages).title:null;
+}
+async function article(title){
+  const j=await api({action:'query',prop:'extracts|info|pageimages',explaintext:1,exsectionformat:'wiki',inprop:'url',piprop:'thumbnail',pithumbsize:800,redirects:1,titles:title});
+  const p=j.query.pages[0];
+  if(!p||p.missing)return null;
+  return {title:p.title,url:p.fullurl,text:p.extract||'',img:p.thumbnail?.source||''};
+}
+async function pickArticle(){
+  const gs=genres().filter(([n])=>picked.has(n));
+  const pool=gs.length?gs:[['おまかせ','*']];
+  for(let i=0;i<8;i++){
+    const [name,cat]=rnd(pool);
+    try{
+      const t=await randomTitle(cat);if(!t||hist.some(h=>h.title===t))continue;
+      const a=await article(t);
+      if(!a||a.text.length<300)continue;
+      a.genre=name;a.lines=script(a);return a;
+    }catch(e){console.warn(e)}
+  }
+  throw new Error('記事が見つかりませんでした');
+}
+
+// ---------- 台本 ----------
+function sentences(t){
+  return t.replace(/[（(]\s*[、，,;；]?\s*[)）]/g,'')
+    .split(/(?<=[。！？!?])|\n+/).map(s=>s.trim()).filter(s=>s&&!/^[\s・、。]+$/.test(s))
+    .flatMap(s=>s.length<=160?[s]:s.split(/(?<=、)/).reduce((a,c)=>{if(a.length&&(a[a.length-1]+c).length<=160)a[a.length-1]+=c;else a.push(c);return a},[]));
+}
+function script(a){
+  const parts=a.text.split(/\n(?===+ )/);
+  const out=[{t:`ウィキラジオ。今回のジャンルは「${a.genre}」。お届けするのは「${a.title}」です。`,intro:1}];
+  let n=0;const lim=LIMIT[$('len').value];
+  for(const [i,part] of parts.entries()){
+    let body=part,head='';
+    const m=part.match(/^(=+)\s*(.+?)\s*\1\s*\n?/);
+    if(m){head=m[2];body=part.slice(m[0].length)}
+    if(head&&SKIP.test(head))continue;
+    if(i>0&&n>=lim)break;
+    const ss=sentences(body);if(!ss.length)continue;
+    if(head)out.push({t:m[1].length<=2?`続いて、「${head}」について。`:`「${head}」。`,intro:1});
+    for(const s of ss){out.push({t:s});n+=s.length;if(i>0&&n>=lim)break}
+  }
+  out.push({t:`以上、「${a.title}」についてお届けしました。`,intro:1});
+  return out;
+}
+
+// ---------- 再生 ----------
+function show(a){
+  $('tag').textContent=a.genre;
+  const h=$('title').querySelector('a');h.textContent=a.title;h.href=a.url;
+  $('cover').innerHTML=a.img?`<img alt="" src="${esc(a.img)}">`:'<div class="wave"><i></i><i></i><i></i><i></i><i></i></div>';
+  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:a.title,artist:'ウィキラジオ · '+a.genre,artwork:a.img?[{src:a.img}]:[]});
+}
+function setPlaying(p){
+  playing=p;$('stage').classList.toggle('playing',p);
+  $('play').textContent=p?'❚❚ 停止':'▶ 再生';$('play').setAttribute('aria-label',p?'一時停止':'再生');
+  status(p?'放送中':'一時停止');
+  if(p&&'wakeLock' in navigator)navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});
+  if(!p&&wake){wake.release().catch(()=>{});wake=null}
+}
+function speakLine(){
+  const my=++token;
+  if(!cur)return;
+  if(idx>=cur.lines.length){toNext();return}
+  const L=cur.lines[idx];
+  $('now').textContent=L.t;
+  $('prog').style.width=(idx/cur.lines.length*100)+'%';
+  const u=new SpeechSynthesisUtterance(L.t);
+  u.lang='ja-JP';u.rate=Number(rate.value);u.pitch=1;
+  const v=speechSynthesis.getVoices().find(v=>v.voiceURI===$('voice').value);if(v)u.voice=v;
+  u.onend=()=>{if(my!==token||!playing)return;idx++;setTimeout(()=>my===token&&playing&&speakLine(),L.intro?450:120)};
+  u.onerror=e=>{if(my!==token||!playing||e.error==='interrupted'||e.error==='canceled')return;idx++;speakLine()};
+  speechSynthesis.speak(u);
+  if(idx>cur.lines.length-6&&!nextP&&!cur.pf){cur.pf=1;prefetch()}
+}
+function prefetch(){const p=nextP=pickArticle();p.catch(()=>{if(nextP===p)nextP=null})}
+async function toNext(){
+  speechSynthesis.cancel();token++;
+  status('選曲中…');msg('');$('now').textContent='次の記事を探しています…';
+  try{
+    const p=nextP||pickArticle();nextP=null;
+    const a=await p;
+    cur=a;idx=0;show(a);
+    hist.unshift({title:a.title,url:a.url,genre:a.genre});hist=hist.slice(0,200);store.set('hist',hist);drawHist();
+    if(playing)speakLine();else{status('一時停止');$('now').textContent=a.lines[1]?.t||''}
+  }catch(e){msg((e.message||'通信エラー')+'。ジャンルを変えるか、もう一度お試しください。');setPlaying(false);status('停止')}
+}
+$('play').addEventListener('click',()=>{
+  if(!('speechSynthesis' in window)){msg('このブラウザは読み上げに対応していません');return}
+  if(playing){setPlaying(false);token++;speechSynthesis.cancel();return}
+  setPlaying(true);
+  // iOS は操作直後に一度話さないと音が出ないことがある
+  speechSynthesis.cancel();
+  cur?speakLine():toNext();
+});
+$('next').addEventListener('click',()=>{if(!playing&&!cur)setPlaying(true);toNext()});
+const jump=d=>{if(!cur)return;speechSynthesis.cancel();idx=Math.max(0,Math.min(cur.lines.length-1,idx+d));playing?speakLine():($('now').textContent=cur.lines[idx].t)};
+$('prev').addEventListener('click',()=>jump(-1));
+$('fwd').addEventListener('click',()=>jump(1));
+if('mediaSession' in navigator){
+  try{
+    navigator.mediaSession.setActionHandler('play',()=>!playing&&$('play').click());
+    navigator.mediaSession.setActionHandler('pause',()=>playing&&$('play').click());
+    navigator.mediaSession.setActionHandler('nexttrack',()=>toNext());
+  }catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&playing&&'wakeLock' in navigator)navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{})});
+
+drawGenres();drawHist();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
