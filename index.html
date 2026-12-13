@@ -87,7 +87,7 @@ ol{padding-left:1.4em;margin:8px 0 12px}ol a{color:var(--ink)}
     <label>声<select id="voice"></select></label>
     <label>ジャンルを追加（Wikipedia のカテゴリ名）
       <span class="row"><input type="text" id="custom" placeholder="例: 鉄道、恐竜、日本の城"><button id="add">追加</button></span></label>
-    <p class="small">再生中は画面がつけっぱなしになります（画面を消すと止まるブラウザが多いため）。</p>
+    <p class="small">再生中は画面がつけっぱなしになります。画面を消したりほかのアプリに切り替えたりしても読み上げを続けるよう工夫していますが、端末やブラウザによっては止まることがあります。</p>
   </details>
 
   <details>
@@ -237,8 +237,23 @@ function show(a){
   $('cover').innerHTML=a.img?`<img alt="" src="${esc(a.img)}">`:'<div class="wave"><i></i><i></i><i></i><i></i><i></i></div>';
   if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:a.title,artist:'ウィキラジオ · '+a.genre,artwork:a.img?[{src:a.img}]:[]});
 }
+// 無音の音声をループ再生して、バックグラウンドでもページを「再生中」に保つ
+let keep=null;
+function keepAlive(on){
+  try{
+    if(!keep){
+      const n=8000*10,b=new Uint8Array(44+n),v=new DataView(b.buffer),w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+      w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+      v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+      b.fill(128,44);
+      keep=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));keep.loop=true;keep.setAttribute('playsinline','');
+    }
+    on?keep.play().catch(()=>{}):keep.pause();
+  }catch{}
+  if('mediaSession' in navigator)navigator.mediaSession.playbackState=on?'playing':'paused';
+}
 function setPlaying(p){
-  playing=p;$('stage').classList.toggle('playing',p);
+  playing=p;keepAlive(p);$('stage').classList.toggle('playing',p);
   $('play').textContent=p?'❚❚ 停止':'▶ 再生';$('play').setAttribute('aria-label',p?'一時停止':'再生');
   status(p?'放送中':'一時停止');
   if(p&&'wakeLock' in navigator)navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});
@@ -260,7 +275,9 @@ function speakLine(){
   if(idx>cur.lines.length-6&&!nextP&&!cur.pf){cur.pf=1;prefetch()}
 }
 function prefetch(){const p=nextP=pickArticle();p.catch(()=>{if(nextP===p)nextP=null})}
+let loading=false;
 async function toNext(){
+  if(loading)return;loading=true;
   speechSynthesis.cancel();token++;
   status('選曲中…');msg('');$('now').textContent='次の記事を探しています…';
   try{
@@ -270,6 +287,7 @@ async function toNext(){
     hist.unshift({title:a.title,url:a.url,genre:a.genre});hist=hist.slice(0,200);store.set('hist',hist);drawHist();
     if(playing)speakLine();else{status('一時停止');$('now').textContent=a.lines[1]?.t||''}
   }catch(e){msg((e.message||'通信エラー')+'。ジャンルを変えるか、もう一度お試しください。');setPlaying(false);status('停止')}
+  finally{loading=false}
 }
 $('play').addEventListener('click',()=>{
   if(!('speechSynthesis' in window)){msg('このブラウザは読み上げに対応していません');return}
@@ -288,9 +306,22 @@ if('mediaSession' in navigator){
     navigator.mediaSession.setActionHandler('play',()=>!playing&&$('play').click());
     navigator.mediaSession.setActionHandler('pause',()=>playing&&$('play').click());
     navigator.mediaSession.setActionHandler('nexttrack',()=>toNext());
+    navigator.mediaSession.setActionHandler('previoustrack',()=>jump(-1));
   }catch{}
 }
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&playing&&'wakeLock' in navigator)navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState!=='visible'||!playing)return;
+  if('wakeLock' in navigator)navigator.wakeLock.request('screen').then(w=>wake=w).catch(()=>{});
+  keepAlive(true);
+});
+// 読み上げが途中で止まっていたら、今の文から再開する
+let quiet=0;
+setInterval(()=>{
+  if(!playing||!cur||loading||!('speechSynthesis' in window))return quiet=0;
+  if(speechSynthesis.paused)speechSynthesis.resume();
+  quiet=speechSynthesis.speaking||speechSynthesis.pending?0:quiet+1;
+  if(quiet>=4){quiet=0;speechSynthesis.cancel();speakLine()}
+},1000);
 
 drawGenres();drawHist();
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
